@@ -6,10 +6,13 @@ import  Navbar  from './components/site/Navbar'
 import  Home  from './pages/Home'
 import Blogs from './pages/Blogs'
 import  Footer  from './components/site/Footer'
-import BlogDetails from './pages/BlogDetails'
 import {About }  from './components/site/About'
 import { Events } from './components/site/Events'
-import { useEffect,  useState } from 'react'
+import Loading from './components/site/Loading'
+import { lazy, Suspense } from 'react'
+
+// Chargée à la demande : le rendu Markdown n'est utile que sur cette page.
+const BlogDetails = lazy(() => import('./pages/BlogDetails'))
 
 
 
@@ -21,13 +24,15 @@ function App() {
     <>
       <Toaster />
       <Navbar />   
+      <Suspense fallback={<Loading />}>
       <Routes>
         <Route  path='/' element={<Home />}/>
         <Route  path='/about' element={<About />}/>
         <Route  path='/blogs' element={<Blogs />}/>
-        <Route path='/blog/:id' element={<BlogDetails />} />
+        <Route path='/blog/:slug' element={<BlogDetails />} />
         <Route path='/events' element={<Events />} />
       </Routes>
+      </Suspense>
 
 
       <br /><br />

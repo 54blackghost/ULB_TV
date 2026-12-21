@@ -1,5 +1,0 @@
-psycopg
-django
-djangorestframework
-supabase
-Pillow

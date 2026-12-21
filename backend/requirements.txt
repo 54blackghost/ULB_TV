@@ -1,0 +1,13 @@
+Django>=6.1,<6.2
+djangorestframework>=3.18,<4
+djangorestframework-simplejwt>=5.5,<6
+django-cors-headers>=4.9,<5
+django-filter>=26.2
+drf-spectacular>=0.30,<1
+psycopg[binary]>=3.3,<4
+dj-database-url>=3.1,<4
+python-dotenv>=1.2,<2
+Pillow>=13,<14
+whitenoise>=6.12,<7
+django-storages[s3]>=1.14,<2
+gunicorn>=27; sys_platform != "win32"

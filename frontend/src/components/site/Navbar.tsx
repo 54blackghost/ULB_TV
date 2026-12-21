@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { MenuIcon, SearchIcon, TicketPlus, XIcon} from "lucide-react"
+import { Link } from "react-router-dom";
+import { MenuIcon, XIcon } from "lucide-react"
 
 
 const Navbar = () => {
@@ -9,7 +9,6 @@ const Navbar = () => {
 
 
 
-  const navigate = useNavigate()
 
 
     return (
@@ -34,11 +33,17 @@ const Navbar = () => {
 
               <Link onClick={()=> {scrollTo(0,0); setIsopen(false)}} to='/'>Home</Link>
               <Link onClick={()=> {scrollTo(0,0); setIsopen(false)}} to='/about'>About</Link>
+              <Link onClick={()=> {scrollTo(0,0); setIsopen(false)}} to='/blogs'>Blogs</Link>
               <Link onClick={()=> {scrollTo(0,0); setIsopen(false)}} to='/events'>Events</Link>
            </div>
 
 
           
+            <button type="button" aria-label="Ouvrir le menu" className="md:hidden cursor-pointer"
+            onClick={()=>setIsopen(true)}>
+              <MenuIcon className="w-6 h-6"/>
+            </button>
+
             <div className="hidden lg:flex items-center gap-3">
                 <a
                     href="#community"
