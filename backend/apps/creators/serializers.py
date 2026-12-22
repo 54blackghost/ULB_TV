@@ -4,7 +4,9 @@ from apps.core.viewsets import SubmissionSerializer
 
 from .models import CreatorProfile, CreatorProject
 
-SUMMARY = ["id", "name", "slug", "photo", "headline", "country", "country_name", "field", "field_name", "is_featured"]
+SUMMARY = [
+    "id", "name", "slug", "photo", "headline", "country", "country_name", "field", "field_name", "is_featured", "status",
+]  # fmt: skip
 
 
 class CreatorProjectSerializer(serializers.ModelSerializer):

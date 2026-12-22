@@ -1,169 +1,199 @@
-import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bookmark, Clock, Eye } from "lucide-react";
 import { toast } from "react-hot-toast";
-import { Clock, Eye, Heart, Share2 } from "lucide-react";
-import Markdown from "react-markdown";
-import BlogCard from "../components/site/BlogCard";
-import Loading from "../components/site/Loading";
-import StateMessage from "../components/site/StateMessage";
-import { useArticle, useRelatedArticles } from "../hooks/useArticles";
-import { api, getErrorMessage } from "../lib/api";
-import { formatCount, formatDate } from "../lib/format";
+import Seo from "@/components/common/Seo";
+import { Spinner, StateMessage } from "@/components/common/ui";
+import Comments from "@/components/content/Comments";
+import { ArticleCard, SponsorBadge } from "@/components/content/cards";
+import { AdSlot, ShareButton, useTrackView } from "@/components/content/media";
+import RichText from "@/components/content/RichText";
+import { useAuth } from "@/context/AuthContext";
+import { useChoices, useDetail } from "@/hooks/useApi";
+import { api, getErrorMessage } from "@/lib/api";
+import { formatCount, formatDate } from "@/lib/format";
 
-const BODY_STYLES =
-  "text-lg leading-relaxed text-foreground/90 [&>*+*]:mt-6 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:mt-12 " +
-  "[&_h3]:text-xl [&_h3]:font-semibold [&_a]:text-cyan-glow [&_a]:underline [&_ul]:list-disc [&_ul]:pl-6 " +
-  "[&_ol]:list-decimal [&_ol]:pl-6 [&_li+li]:mt-2 [&_blockquote]:border-l-2 [&_blockquote]:border-primary " +
-  "[&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground [&_img]:rounded-xl [&_pre]:overflow-x-auto " +
-  "[&_pre]:rounded-xl [&_pre]:bg-card [&_pre]:p-5 [&_pre]:text-sm [&_code]:font-mono";
+function Reactions({ article }) {
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: choices } = useChoices();
+  const path = `/articles/${article.slug}/`;
+  const update = (data) => queryClient.setQueryData(["articles", "detail", path], data);
 
-async function shareArticle(article) {
-  const url = window.location.href;
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: article.title, text: article.excerpt, url });
-    } else {
-      await navigator.clipboard.writeText(url);
-      toast.success("Lien copié");
-    }
-  } catch (error) {
-    // AbortError : le lecteur a simplement fermé la fenêtre de partage.
-    if (error.name !== "AbortError") toast.error("Le lien n'a pas pu être partagé.");
-  }
+  const react = useMutation({
+    mutationFn: (kind) =>
+      kind === article.my_reaction ? api.delete(`${path}reaction/`) : api.put(`${path}reaction/`, { kind }),
+    onSuccess: ({ data }) => update(data),
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+  const save = useMutation({
+    mutationFn: () => (article.is_saved ? api.delete(`${path}save/`) : api.put(`${path}save/`)),
+    onSuccess: () => {
+      update({ ...article, is_saved: !article.is_saved });
+      queryClient.invalidateQueries({ queryKey: ["saved"] });
+      toast.success(article.is_saved ? "Retiré de vos lectures" : "Ajouté à vos lectures");
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+  const requireLogin = (action) => () =>
+    isAuthenticated ? action() : navigate(`/connexion?next=${encodeURIComponent(`/blog/${article.slug}`)}`);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-6 border-y border-line mt-12">
+      <span className="font-ui text-sm font-semibold mr-2">Cet article vous a plu ?</span>
+      {(choices?.reaction_kinds ?? []).map((kind) => {
+        const active = article.my_reaction === kind.value;
+        return (
+          <button
+            key={kind.value}
+            type="button"
+            aria-pressed={active}
+            disabled={react.isPending}
+            onClick={requireLogin(() => react.mutate(kind.value))}
+            className={`rounded-full px-4 py-2 text-sm font-ui font-semibold border transition cursor-pointer ${
+              active ? "bg-brand text-white border-brand" : "bg-white border-line hover:border-brand"
+            }`}
+          >
+            {kind.label}
+          </button>
+        );
+      })}
+      <span className="text-sm text-muted ml-1">{article.reaction_count} réaction{article.reaction_count > 1 ? "s" : ""}</span>
+      <button
+        type="button"
+        onClick={requireLogin(() => save.mutate())}
+        aria-pressed={article.is_saved}
+        className="ml-auto inline-flex items-center gap-1.5 text-sm font-ui font-semibold hover:text-brand cursor-pointer"
+      >
+        <Bookmark className={`w-4 h-4 ${article.is_saved ? "fill-brand text-brand" : ""}`} aria-hidden="true" />
+        {article.is_saved ? "Sauvegardé" : "Lire plus tard"}
+      </button>
+    </div>
+  );
 }
 
-const BlogDetails = () => {
+function Related({ slug }) {
+  const related = useQuery({
+    queryKey: ["articles", "related", slug],
+    queryFn: async () => (await api.get(`/articles/${slug}/related/`)).data,
+  });
+  if (!related.data?.length) return null;
+  return (
+    <section className="bg-white border-t border-line">
+      <div className="container-page py-16">
+        <h2 className="text-2xl font-bold mb-8">À lire aussi</h2>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {related.data.map((article) => (
+            <ArticleCard key={article.id} article={article} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function BlogDetails() {
   const { slug } = useParams();
-  const navigate = useNavigate();
-  const { data: article, isPending, isError, error, refetch } = useArticle(slug);
-  const { data: related = [] } = useRelatedArticles(slug, Boolean(article));
-  const loadedSlug = article?.slug;
+  const query = useDetail("articles", `/articles/${slug}/`);
+  useTrackView(query.data ? `/articles/${slug}/view/` : null);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [slug]);
-
-  useEffect(() => {
-    if (!loadedSlug) return;
-    // Statistique non essentielle : un échec ne doit pas gêner la lecture.
-    api.post(`/articles/${encodeURIComponent(loadedSlug)}/view/`).catch(() => {});
-  }, [loadedSlug]);
-
-  const pageTitle = article ? article.meta_title || article.title : null;
-  useEffect(() => {
-    if (pageTitle) document.title = `${pageTitle} | ULB TV`;
-  }, [pageTitle]);
-
-  if (isPending) return <Loading />;
-  if (isError) {
-    const notFound = error.response?.status === 404;
+  if (query.isPending) return <Spinner />;
+  if (query.isError) {
+    const missing = query.error.response?.status === 404;
     return (
-      <main className="pt-32">
+      <div className="container-page py-16">
         <StateMessage
-          title={notFound ? "Article introuvable" : "Article indisponible"}
-          text={notFound ? "Il a peut-être été retiré ou déplacé." : getErrorMessage(error)}
-          actionLabel={notFound ? "Voir tous les articles" : "Réessayer"}
-          onAction={notFound ? () => navigate("/blogs") : refetch}
+          title={missing ? "Article introuvable" : "Article indisponible"}
+          text={missing ? "Il a peut-être été déplacé ou retiré." : getErrorMessage(query.error)}
+          actionLabel="Retour au magazine"
+          actionTo="/blog"
         />
-      </main>
+      </div>
     );
   }
 
-  const description = article.meta_description || article.excerpt;
-
+  const article = query.data;
   return (
-    <main className="pt-32 pb-20 px-6">
-      {/* React 19 place ces balises dans <head> */}
-      <meta name="description" content={description} />
-      <meta property="og:type" content="article" />
-      <meta property="og:title" content={pageTitle} />
-      <meta property="og:description" content={description} />
-      {article.cover && <meta property="og:image" content={article.cover} />}
-
-      <article className="max-w-3xl mx-auto">
-        <Link to={`/blogs?category=${article.category.slug}`} className="text-sm font-medium text-cyan-glow">
-          {article.category.name}
-        </Link>
-        <h1 className="text-3xl md:text-5xl font-bold leading-tight mt-3 text-balance">{article.title}</h1>
-        <p className="text-xl text-muted-foreground mt-5">{article.excerpt}</p>
-
-        {article.is_sponsored && (
-          <p className="mt-5 inline-block rounded-full border border-border px-4 py-1.5 text-sm">
-            Contenu sponsorisé par {article.sponsor_name}
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mt-6 text-sm text-muted-foreground">
-          <Link to={`/blogs?author=${article.author.slug}`} className="text-foreground font-medium hover:underline">
-            {article.author.name}
-          </Link>
-          <time dateTime={article.published_at}>{formatDate(article.published_at)}</time>
-          <span className="flex items-center gap-1.5">
-            <Clock className="w-4 h-4" aria-hidden="true" /> {article.reading_time} min de lecture
-          </span>
-          <span className="flex items-center gap-1.5" aria-label={`${article.view_count} vues`}>
-            <Eye className="w-4 h-4" aria-hidden="true" /> {formatCount(article.view_count)}
-          </span>
-          <span className="flex items-center gap-1.5" aria-label={`${article.reaction_count} réactions`}>
-            <Heart className="w-4 h-4" aria-hidden="true" /> {formatCount(article.reaction_count)}
-          </span>
-          <button
-            type="button"
-            onClick={() => shareArticle(article)}
-            className="flex items-center gap-1.5 cursor-pointer hover:text-foreground transition"
-          >
-            <Share2 className="w-4 h-4" aria-hidden="true" /> Partager
-          </button>
-        </div>
-
+    <>
+      <Seo
+        title={article.meta_title || article.title}
+        description={article.meta_description || article.excerpt}
+        image={article.cover}
+        type="article"
+      />
+      <article>
+        <header className="container-page max-w-4xl pt-12">
+          <nav aria-label="Fil d'Ariane" className="font-ui text-sm text-muted">
+            <Link to="/blog" className="hover:text-brand">
+              Magazine
+            </Link>{" "}
+            /{" "}
+            <Link to={`/blog?category=${article.category.slug}`} className="text-brand font-semibold">
+              {article.category.name}
+            </Link>
+          </nav>
+          <h1 className="text-4xl md:text-5xl font-bold mt-4 leading-tight">{article.title}</h1>
+          <p className="text-xl text-muted mt-5">{article.excerpt}</p>
+          {article.is_sponsored && (
+            <div className="mt-4">
+              <SponsorBadge name={article.sponsor_name} />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-8 text-sm text-muted">
+            <span className="flex items-center gap-2">
+              {article.author.avatar && <img src={article.author.avatar} alt="" className="w-9 h-9 rounded-full object-cover" />}
+              <span>
+                <span className="block font-semibold text-ink">{article.author.name}</span>
+                {article.author.job_title}
+              </span>
+            </span>
+            <span>{formatDate(article.published_at)}</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-4 h-4" aria-hidden="true" /> {article.reading_time} min de lecture
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Eye className="w-4 h-4" aria-hidden="true" /> {formatCount(article.view_count)} lectures
+            </span>
+            <ShareButton title={article.title} text={article.excerpt} className="ml-auto" />
+          </div>
+        </header>
         {article.cover && (
-          <img src={article.cover} alt={article.cover_alt} className="w-full aspect-video object-cover rounded-2xl mt-10" />
+          <figure className="container-page max-w-5xl mt-10">
+            <img src={article.cover} alt={article.cover_alt} className="w-full rounded-3xl" />
+          </figure>
         )}
-
-        <div className={`mt-10 ${BODY_STYLES}`}>
-          <Markdown>{article.body}</Markdown>
+        <div className="container-page max-w-3xl mt-10">
+          <RichText>{article.body}</RichText>
+          {article.images.length > 0 && (
+            <div className="grid sm:grid-cols-2 gap-4 mt-10">
+              {article.images.map((image) => (
+                <figure key={image.id}>
+                  <img src={image.image} alt={image.caption} loading="lazy" className="rounded-2xl w-full" />
+                  {image.caption && <figcaption className="text-sm text-muted mt-2">{image.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          )}
+          {article.tags.length > 0 && (
+            <ul className="flex flex-wrap gap-2 mt-10">
+              {article.tags.map((tag) => (
+                <li key={tag.slug}>
+                  <Link to={`/recherche?q=${encodeURIComponent(tag.name)}`} className="rounded-full bg-white border border-line px-3 py-1 text-sm hover:border-brand">
+                    #{tag.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <AdSlot placement="article_inline" className="mt-10" />
+          <Reactions article={article} />
+          <Comments article={article.slug} />
         </div>
-
-        {article.images.length > 0 && (
-          <div className="grid sm:grid-cols-2 gap-4 mt-12">
-            {article.images.map((image) => (
-              <figure key={image.id}>
-                <img src={image.image} alt={image.caption} loading="lazy" className="w-full rounded-xl" />
-                {image.caption && (
-                  <figcaption className="text-sm text-muted-foreground mt-2">{image.caption}</figcaption>
-                )}
-              </figure>
-            ))}
-          </div>
-        )}
-
-        {article.tags.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-12">
-            {article.tags.map((tag) => (
-              <Link
-                key={tag.slug}
-                to={`/blogs?tag=${tag.slug}`}
-                className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground hover:text-foreground"
-              >
-                {tag.name}
-              </Link>
-            ))}
-          </div>
-        )}
       </article>
-
-      {related.length > 0 && (
-        <section className="max-w-6xl mx-auto mt-20">
-          <h2 className="text-2xl font-semibold mb-6">À lire ensuite</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {related.map((blog) => (
-              <BlogCard key={blog.id} blog={blog} />
-            ))}
-          </div>
-        </section>
-      )}
-    </main>
+      <div className="mt-16">
+        <Related slug={slug} />
+      </div>
+    </>
   );
-};
-
-export default BlogDetails;
+}

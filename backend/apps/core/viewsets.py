@@ -95,6 +95,9 @@ class SubmissionViewSet(ManagedViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
+        # « Mes propositions » : ses propres fiches, quel que soit son rôle.
+        if self.action == "list" and self.request.query_params.get("mine") and user.is_authenticated:
+            return queryset.filter(submitted_by=user)
         if self.action == "list" and not self.wants_management_scope:
             return queryset.approved()
         if self.is_manager:

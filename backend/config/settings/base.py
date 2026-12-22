@@ -159,8 +159,11 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "120/min",
-        "user": "300/min",
+        # Une page d'accueil déclenche une quinzaine de requêtes, et de nombreux lecteurs partagent
+        # une même adresse IP (réseaux mobiles, campus, cybercafés) : la lecture reste large,
+        # les actions sensibles ont leurs propres limites strictes ci-dessous.
+        "anon": "600/min",
+        "user": "600/min",
         "login": "10/min",
         "register": "10/hour",
         "password_reset": "5/hour",

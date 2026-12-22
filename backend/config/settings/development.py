@@ -16,3 +16,6 @@ if not DATABASES:
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
 )
+# Vite change de port quand 5173 est occupé (5174, 5175...) : en local, tout port de la machine
+# est accepté. La production garde sa liste explicite de domaines (voir production.py).
+CORS_ALLOWED_ORIGIN_REGEXES = [r"^http://(localhost|127\.0\.0\.1):\d+$"]

@@ -45,10 +45,13 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class MeSerializer(serializers.ModelSerializer):
     capabilities = serializers.SerializerMethodField()
+    role_label = serializers.CharField(source="get_role_display", read_only=True)
 
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name", "avatar", "role", "capabilities", "date_joined"]
+        fields = [
+            "id", "email", "first_name", "last_name", "avatar", "role", "role_label", "capabilities", "date_joined",
+        ]  # fmt: skip
         read_only_fields = ["email", "role", "date_joined"]
 
     def get_capabilities(self, user) -> list[str]:

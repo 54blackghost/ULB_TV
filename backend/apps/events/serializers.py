@@ -8,7 +8,7 @@ from .models import Event
 
 SUMMARY = [
     "id", "name", "slug", "kind", "kind_name", "poster", "organizer", "starts_at", "ends_at",
-    "is_online", "city", "country", "country_name", "is_featured",
+    "is_online", "city", "country", "country_name", "is_featured", "status",
 ]  # fmt: skip
 
 

@@ -21,6 +21,13 @@ class HealthAndDocsTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"/api/v1/articles/{slug}/publish/", response.content)
 
+    def test_choices(self):
+        data = self.client.get("/api/v1/choices/").json()
+        self.assertIn({"value": "CM", "label": "Cameroun"}, data["countries"])
+        self.assertEqual(data["learning_levels"][0], {"value": "beginner", "label": "Débutant"})
+        self.assertIn({"value": "editor_in_chief", "label": "Rédacteur en chef"}, data["roles"])
+        self.assertIn("video", [item["value"] for item in data["ad_formats"]])
+
     def test_errors_share_one_format(self):
         error = self.client.get("/api/v1/articles/inconnu/").json()["error"]
         self.assertEqual(error["code"], "not_found")

@@ -8,7 +8,7 @@ from .models import Startup
 
 SUMMARY = [
     "id", "name", "slug", "tagline", "logo", "country", "country_name", "city", "sector",
-    "sector_name", "is_verified", "is_featured",
+    "sector_name", "is_verified", "is_featured", "status",
 ]  # fmt: skip
 
 

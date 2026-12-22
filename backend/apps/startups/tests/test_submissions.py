@@ -33,6 +33,21 @@ class StartupWorkflowTests(APITestCase):
         self.client.force_authenticate(self.member)
         return self.client.post(self.URL, {**STARTUP, **extra})
 
+    def test_mine_lists_only_own_submissions_even_for_managers(self):
+        slug = self.submit().json()["slug"]
+        self.client.force_authenticate(self.editor)
+        self.client.post(self.URL, {**STARTUP, "name": "Editor Startup"})
+        self.assertEqual(len(results(self.client.get(f"{self.URL}?scope=manage"))), 2)
+        self.assertEqual([item["name"] for item in results(self.client.get(f"{self.URL}?mine=1"))], ["Editor Startup"])
+
+        self.client.force_authenticate(self.member)
+        mine = results(self.client.get(f"{self.URL}?mine=1"))
+        self.assertEqual([(item["slug"], item["status"]) for item in mine], [(slug, "pending")])
+
+        self.client.force_authenticate(None)  # sans compte, le filtre est ignoré : liste publique
+        public = results(self.client.get(f"{self.URL}?mine=1"))
+        self.assertEqual([item["name"] for item in public], ["Editor Startup"])
+
     def test_submission_requires_account(self):
         self.assertEqual(self.client.post(self.URL, STARTUP).status_code, 401)
 
